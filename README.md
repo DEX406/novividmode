@@ -22,6 +22,7 @@ separation, per-channel banding, and dithering.
 | 8 | RYGMBC · desaturated → colour (16 steps) | Per-channel saturation ramp: fully desaturated (white) to the pure colour — tint reproduction and near-white separation |
 | 9 | RYGMBC · continuous | One 8-bit value per device-pixel column, black → colour; wide bands reveal panel dithering |
 | 10–15 | Full-field solids · R Y G M B C | One solid colour per slide (red, yellow, green, magenta, blue, cyan) — dead/stuck pixels, colour uniformity, panel tint |
+| 16 | Motion smear · spinning spokes | A ring of 8 red spokes spins; a green ring is drawn where the red one was *lag* ms ago (lag defaults to one measured frame). Adjust spin speed and lag until the green ring caps the red smear tail — the lag then reads out your panel's smear/response time in ms |
 
 ## Controls
 
@@ -31,7 +32,7 @@ separation, per-channel banding, and dithering.
 |-----|--------|
 | `→` / `Space` / `PageDown` | Next pattern |
 | `←` / `PageUp` | Previous pattern |
-| `↑` / `↓` | Adjust gamma value (on the Gamma match slide) |
+| `↑` / `↓` | Adjust gamma value (Gamma match slide) · fine-adjust lag ±0.1 ms, with `Shift` ±1 ms (Motion smear slide) |
 | `Home` / `End` | First / last pattern |
 | `1`–`9` | Jump to pattern |
 | `L` | Toggle the on-screen labels (HUD) |

@@ -25,12 +25,23 @@
     display:none;z-index:3;accent-color:#888}
   body.gamma #gs{display:block}
   body.hud-off #gs{display:none}
+  #sm{position:fixed;left:50%;bottom:10vh;transform:translateX(-50%);display:none;z-index:3;
+    flex-direction:column;gap:8px;font:11px ui-monospace,Menlo,Consolas,monospace;color:#8a8a8a}
+  body.smear #sm{display:flex}
+  body.hud-off #sm{display:none}
+  #sm label{display:flex;align-items:center;gap:8px;white-space:pre}
+  #sm input{width:min(50vw,360px);accent-color:#888}
+  #sm span{min-width:6ch;text-align:right}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="chip"></div>
 <input id="gs" type="range" min="1" max="254" step="1" value="188">
+<div id="sm">
+  <label>spin &#176;/s <input id="sms" type="range" min="30" max="720" step="5" value="180"><span id="smsv">180</span></label>
+  <label>lag ms&#160;&#160;&#160;<input id="smo" type="range" min="0" max="40" step="0.1" value="0"><span id="smov">0.0</span></label>
+</div>
 <button id="prev" class="nav" aria-label="Previous pattern">&#8592;</button>
 <button id="next" class="nav" aria-label="Next pattern">&#8594;</button>
 <script>
@@ -193,6 +204,53 @@ CHAN.forEach(([name,m])=>{
   });
 });
 
+// motion smear: red spokes spin; green spokes are drawn where red was `smOfs` ms ago.
+// raise the lag until green caps the red smear tail -> lag ~= panel smear time.
+let smSpeed = 180, smOfs = 0, smUser = false;           // deg/s, ms, user touched lag?
+let smPhase = 0, fMs = 0, fN = 0, rafId = 0, lastTs = 0;
+
+function drawSmear(){
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,w,h);
+  const cx = w/2, cy = h/2, R = Math.min(w,h)*0.44, r0 = R*0.58;
+  const spokes = (ph, col)=>{
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, R*0.022); ctx.lineCap='round';
+    for(let k=0;k<8;k++){
+      const a = ph + k*Math.PI/4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a)*r0, cy + Math.sin(a)*r0);
+      ctx.lineTo(cx + Math.cos(a)*R,  cy + Math.sin(a)*R);
+      ctx.stroke();
+    }
+  };
+  const om = smSpeed*Math.PI/180/1000;                  // rad per ms
+  spokes(smPhase - om*smOfs, 'rgb(0,170,0)');           // green trails; drawn first so red wins overlap
+  spokes(smPhase, '#f00');
+  tag(`red ${smSpeed}°/s (${(smSpeed/360).toFixed(2)} rev/s) · green lag ${smOfs.toFixed(1)} ms = ${(smSpeed*smOfs/1000).toFixed(2)}° · display ${fMs?(1000/fMs).toFixed(0):'--'} fps / ${fMs?fMs.toFixed(1):'--'} ms frame\nraise lag until green caps the red smear tail — that lag ≈ your panel's smear time · ↑↓ fine · shift ↑↓ coarse`,
+      w/2, h-fs*1.4, '#fff', false, true);
+}
+
+function smearTick(ts){
+  if(!SLIDES[i].anim){ rafId = 0; lastTs = 0; return; }
+  if(lastTs){
+    const dt = Math.min(ts - lastTs, 100);              // clamp tab-switch gaps
+    fMs = fMs ? fMs*0.95 + dt*0.05 : dt;                // EMA of real frame time
+    if(++fN === 30 && !smUser){                         // default lag = one measured frame
+      smOfs = Math.round(fMs*10)/10;
+      smo.value = smOfs; smov.textContent = smOfs.toFixed(1);
+    }
+    smPhase = (smPhase + smSpeed*Math.PI/180*dt/1000) % (2*Math.PI);
+  }
+  lastTs = ts;
+  drawSmear();
+  rafId = requestAnimationFrame(smearTick);
+}
+
+SLIDES.push({
+  name:'Motion smear  spinning spokes', anim:true, noZoom:true,
+  note:'green ring lags red by an adjustable ms; match it to the red smear tail to read off response time',
+  draw(){ drawSmear(); }
+});
+
 function render(){
   const vv = window.visualViewport;                     // excludes mobile browser chrome
   if(vv && vv.scale > 1.01) return;                     // pinch-zoomed: keep canvas as-is so pan works
@@ -208,6 +266,9 @@ function render(){
   // pinch-zoom (not manipulation) also kills browser double-tap zoom on the allowed slides
   cv.style.touchAction = SLIDES[i].noZoom ? 'none' : 'pinch-zoom';
   document.body.classList.toggle('gamma', !!SLIDES[i].ui);
+  document.body.classList.toggle('smear', !!SLIDES[i].anim);
+  if(SLIDES[i].anim){ if(!rafId) rafId = requestAnimationFrame(smearTick); }
+  else if(rafId){ cancelAnimationFrame(rafId); rafId = 0; lastTs = 0; }
   const s = SLIDES[i];
   chip.textContent = `${i+1}/${SLIDES.length}  ${s.name}\n${s.note}\n\u2190 \u2192 keys or edge buttons \u00b7 L labels \u00b7 F fullscreen`;
 }
@@ -216,8 +277,16 @@ const go = d => { i = (i + d + SLIDES.length) % SLIDES.length; render(); };
 
 const gs = document.getElementById('gs');
 gs.addEventListener('input', ()=>{ gv = +gs.value; render(); });
-gs.addEventListener('keydown', e=>e.stopPropagation());  // slider arrows must not navigate slides
-gs.addEventListener('pointerdown', e=>e.stopPropagation());
+
+const sms = document.getElementById('sms'), smsv = document.getElementById('smsv');
+const smo = document.getElementById('smo'), smov = document.getElementById('smov');
+sms.addEventListener('input', ()=>{ smSpeed = +sms.value; smsv.textContent = smSpeed; });
+smo.addEventListener('input', ()=>{ smOfs = +smo.value; smUser = true; smov.textContent = smOfs.toFixed(1); });
+
+[gs, sms, smo].forEach(el=>{
+  el.addEventListener('keydown', e=>e.stopPropagation());  // slider arrows must not navigate slides
+  el.addEventListener('pointerdown', e=>e.stopPropagation());
+});
 
 addEventListener('keydown', e=>{
   const k = e.key;
@@ -226,6 +295,11 @@ addEventListener('keydown', e=>{
   else if((k==='ArrowUp'||k==='ArrowDown') && SLIDES[i].ui){
     gv = Math.min(254, Math.max(1, gv + (k==='ArrowUp'?1:-1)));
     gs.value = gv; render();
+  }
+  else if((k==='ArrowUp'||k==='ArrowDown') && SLIDES[i].anim){
+    const d = (k==='ArrowUp'?1:-1) * (e.shiftKey ? 1 : 0.1);
+    smOfs = Math.min(40, Math.max(0, +(smOfs + d).toFixed(1)));
+    smUser = true; smo.value = smOfs; smov.textContent = smOfs.toFixed(1);
   }
   else if(k==='Home'){ i=0; render(); }
   else if(k==='End'){ i=SLIDES.length-1; render(); }

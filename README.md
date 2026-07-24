@@ -1,0 +1,95 @@
+# Screen Tester
+
+A zero-dependency, single-file web tool for testing and calibrating displays.
+It renders a series of full-screen test patterns at exact device-pixel
+resolution — no scaling, no chrome, nothing to contaminate the measurement.
+
+Useful for checking uniformity, backlight bleed, panel tint, native
+resolution, scaling artifacts, gamma, black/white clipping, near-black
+separation, per-channel banding, and dithering.
+
+## Live patterns
+
+| # | Pattern | What it checks |
+|---|---------|----------------|
+| 1 | Split field `0 \| 255` | Left/right uniformity, backlight bleed, panel tint match |
+| 2 | 1:1 pixel checkerboard | Native resolution, scaling, subpixel and response (must pass before trusting the gamma slide) |
+| 3 | Gamma match | Effective display gamma — a 1px checker averages 0.5 linear light; adjust the solid stripes until they blend |
+| 4 | 8-step greyscale | Coarse gamma / crush check |
+| 5 | 16-step greyscale | Black + white clipping, near-black separation |
+| 6 | Quadrants 15 / 25 / 50 / 75 % | sRGB code-value patches with linear luminance shown |
+| 7 | RYGMBC · 16 steps | Per-channel banding and step evenness |
+| 8 | RYGMBC · continuous | One 8-bit value per device-pixel column; wide bands reveal panel dithering |
+
+## Controls
+
+**Keyboard**
+
+| Key | Action |
+|-----|--------|
+| `→` / `Space` / `PageDown` | Next pattern |
+| `←` / `PageUp` | Previous pattern |
+| `↑` / `↓` | Adjust gamma value (on the Gamma match slide) |
+| `Home` / `End` | First / last pattern |
+| `1`–`9` | Jump to pattern |
+| `L` | Toggle the on-screen labels (HUD) |
+| `F` | Toggle fullscreen |
+
+**Touch / mouse**
+
+- Tap the on-screen edge buttons to move between patterns.
+- On the Gamma match slide, drag the slider to adjust the reference value.
+
+## Notes on accuracy
+
+- The canvas is sized to `innerWidth × devicePixelRatio` so one canvas pixel
+  maps to exactly one device pixel — patterns like the 1:1 checkerboard and the
+  continuous colour ramp are only meaningful at that mapping.
+- Labels are drawn inside the patch they describe, with no surrounding UI, so
+  nothing bright or dark leaks into the area you're evaluating. Press `L` to
+  hide them entirely for a clean field.
+- For the gamma slide, step back from the screen or squint until the striped
+  and checkered regions merge. The sRGB target is code value **188**; a pure
+  2.2 gamma target is **186**.
+
+## Deploy on Vercel
+
+This is a static site — a single `index.html` with no build step.
+
+**One-click (Git):**
+
+1. Push this directory to a GitHub/GitLab/Bitbucket repository.
+2. In the [Vercel dashboard](https://vercel.com/new), import the repository.
+3. Leave every setting at its default (Framework Preset: **Other**, no build
+   command, no output directory) and click **Deploy**.
+
+**From the CLI:**
+
+```bash
+npm i -g vercel
+vercel        # preview deployment
+vercel --prod # production deployment
+```
+
+`vercel.json` enables clean URLs and sets a couple of conservative response
+headers; no other configuration is required.
+
+## Local preview
+
+Because it's a single static file, just open `index.html` in a browser, or
+serve the directory with any static server:
+
+```bash
+python3 -m http.server 8000
+# then visit http://localhost:8000
+```
+
+## Project layout
+
+```
+.
+├── index.html    # the entire application (HTML + CSS + JS)
+├── vercel.json   # static-site config: clean URLs + response headers
+├── .gitignore
+└── README.md
+```

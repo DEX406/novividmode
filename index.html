@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Screen Tester</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+  canvas{position:fixed;top:0;left:0;display:block;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none}
+  #chip{position:fixed;top:0;left:0;padding:6px 10px;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;
+    color:#8a8a8a;background:rgba(0,0,0,.72);white-space:pre;pointer-events:none;z-index:2}
+  body.hud-off #chip{display:none}
+  body.idle{cursor:none}
+  .nav{position:fixed;top:50%;transform:translateY(-50%);z-index:3;
+    width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);
+    background:rgba(0,0,0,.45);color:#ccc;font-size:20px;line-height:1;
+    display:flex;align-items:center;justify-content:center;
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;padding:0}
+  .nav:active{background:rgba(255,255,255,.18)}
+  #prev{left:10px} #next{right:10px}
+  body.idle .nav{opacity:.25}
+  #gs{position:fixed;left:50%;bottom:16vh;transform:translateX(-50%);width:min(60vw,420px);
+    display:none;z-index:3;accent-color:#888}
+  body.gamma #gs{display:block}
+  body.hud-off #gs{display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="chip"></div>
+<input id="gs" type="range" min="1" max="254" step="1" value="188">
+<button id="prev" class="nav" aria-label="Previous pattern">&#8592;</button>
+<button id="next" class="nav" aria-label="Next pattern">&#8594;</button>
+<script>
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d', { alpha:false, willReadFrequently:false });
+const chip = document.getElementById('chip');
+
+let i = 0, hud = true, dpr = 1, w = 0, h = 0, fs = 12;
+
+const hex = v => '#' + [v,v,v].map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+const luma = (r,g,b) => 0.2126*r + 0.7152*g + 0.0722*b;   // BT.709 on code values, not linear light
+const ink  = (r,g,b) => luma(r,g,b) > 140 ? '#000' : '#fff';
+const srgb2lin = c => (c/=255) <= 0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4);
+
+// text sits inside the patch it describes; no chrome, so nothing contaminates the measurement
+function tag(text, cx, cy, color, rot=false, outline=false){
+  if(!hud) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  if(rot) ctx.rotate(-Math.PI/2);
+  ctx.font = fs + 'px ui-monospace,Menlo,Consolas,monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = rot ? 'middle' : 'alphabetic';
+  const lines = String(text).split('\n');
+  lines.forEach((ln,k)=>{
+    const y = (k - (lines.length-1)) * fs * 1.25;
+    if(outline){ ctx.lineWidth = Math.max(2, fs*0.22); ctx.strokeStyle='#000'; ctx.lineJoin='round'; ctx.strokeText(ln,0,y); }
+    ctx.fillStyle = color; ctx.fillText(ln, 0, y);
+  });
+  ctx.restore();
+}
+
+function greyBars(n){
+  const bw = w / n, rot = bw < fs * 5;
+  for(let k=0;k<n;k++){
+    const v = Math.round(k * 255 / (n-1));
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(Math.round(k*bw), 0, Math.ceil(bw)+1, h);
+    const label = rot ? `${v}  ${(v/255*100).toFixed(0)}%` : `${v}\n${hex(v)}\n${(v/255*100).toFixed(0)}%`;
+    tag(label, (k+0.5)*bw, rot ? h - fs*4 : h - fs*1.2, ink(v,v,v), rot);
+  }
+}
+
+const CHAN = [
+  ['R',[1,0,0]], ['Y',[1,1,0]], ['G',[0,1,0]],
+  ['M',[1,0,1]], ['B',[0,0,1]], ['C',[0,1,1]]
+];
+
+function colorRows(steps){          // steps=0 -> one fill per device pixel column
+  const rh = h / CHAN.length;
+  CHAN.forEach(([name,m], r)=>{
+    const y0 = Math.round(r*rh), rhp = Math.round((r+1)*rh) - y0;
+    if(steps){
+      const sw = w / steps;
+      for(let k=0;k<steps;k++){
+        const v = Math.round(k * 255 / (steps-1));
+        ctx.fillStyle = `rgb(${m[0]*v},${m[1]*v},${m[2]*v})`;
+        ctx.fillRect(Math.round(k*sw), y0, Math.ceil(sw)+1, rhp);
+      }
+    } else {
+      for(let x=0;x<w;x++){
+        const v = Math.round(x * 255 / (w-1));
+        ctx.fillStyle = `rgb(${m[0]*v},${m[1]*v},${m[2]*v})`;
+        ctx.fillRect(x, y0, 1, rhp);
+      }
+    }
+    const c = m.map(q=>q*255);
+    tag(name, fs*1.6, y0 + rhp/2 + fs*0.35, ink(c[0]*0.35, c[1]*0.35, c[2]*0.35));
+  });
+
+  // one shared axis under the bottom row: x is identical for every channel
+  const last = CHAN[CHAN.length-1][1], y = h - fs*0.9;
+  if(steps){
+    const sw = w/steps, rot = sw < fs*4;
+    for(let k=0;k<steps;k++){
+      const v = Math.round(k*255/(steps-1));
+      tag(rot ? `${Math.round(k*100/(steps-1))}%` : `${Math.round(k*100/(steps-1))}%\n${v}`,
+          (k+0.5)*sw, rot ? h - fs*3 : y, ink(last[0]*v,last[1]*v,last[2]*v), rot);
+    }
+  } else {
+    [0,25,50,75,100].forEach(p=>{
+      const v = Math.round(p*2.55), x = (p/100)*(w-1);
+      tag(`${p}%\n${v}`, Math.min(Math.max(x, fs*3), w-fs*3), y, ink(last[0]*v,last[1]*v,last[2]*v));
+    });
+  }
+}
+
+let gv = 188;                                           // gamma test patch value, persists across slides
+const gammaOf = v => Math.log(0.5)/Math.log(v/255);
+
+// fills buf with 1px checker in x0..x1; average = 0.5 linear light regardless of display gamma
+function checkerFill(buf, x0, x1){
+  const WH = 0xFFFFFFFF, BK = 0xFF000000;               // alpha-only black is endian safe
+  for(let y=0;y<h;y++){ const o=y*w; for(let x=x0;x<x1;x++) buf[o+x] = ((x+y)&1) ? WH : BK; }
+}
+
+const SLIDES = [
+{ name:'Split field  0 | 255', note:'left/right uniformity, backlight bleed, panel tint match',
+  draw(){
+    const mid = Math.round(w/2);
+    ctx.fillStyle='#000'; ctx.fillRect(0,0,mid,h);
+    ctx.fillStyle='#fff'; ctx.fillRect(mid,0,w-mid,h);
+    tag('0\n#000000', mid/2, h-fs*1.2, '#fff');
+    tag('255\n#FFFFFF', mid + (w-mid)/2, h-fs*1.2, '#000');
+  }},
+{ name:'1:1 pixel checkerboard', note:'native resolution, scaling, subpixel and response check. Must pass before trusting the gamma slide',
+  noZoom:true,
+  draw(){
+    const img = ctx.createImageData(w,h), buf = new Uint32Array(img.data.buffer);
+    checkerFill(buf, 0, w);
+    ctx.putImageData(img,0,0);
+    tag(`1 device pixel  dpr ${dpr}  ${w}x${h}\nflat grey = correct   moire = scaled`,
+        w/2, h-fs*1.4, '#fff', false, true);
+  }},
+{ name:'Gamma match', note:'slider or up/down keys. Checker averages 0.5 linear light; adjust solid stripes until they blend',
+  ui:true, noZoom:true,
+  draw(){
+    const img = ctx.createImageData(w,h), buf = new Uint32Array(img.data.buffer);
+    const G = 0xFF000000 | (gv<<16) | (gv<<8) | gv;     // ABGR little-endian: r=g=b so order irrelevant
+    for(let s=0;s<16;s++){
+      const x0 = Math.round(s*w/16), x1 = Math.round((s+1)*w/16);
+      if(s&1){ for(let y=0;y<h;y++){ const o=y*w; buf.fill(G, o+x0, o+x1); } }
+      else checkerFill(buf, x0, x1);
+    }
+    ctx.putImageData(img,0,0);
+    tag(`solid ${gv}  ${hex(gv)}  effective gamma ${gammaOf(gv).toFixed(2)}\nsRGB target 188 \u00b7 2.2 target 186 \u00b7 step back or squint until stripes vanish`,
+        w/2, h-fs*1.4, '#fff', false, true);
+  }},
+{ name:'8 step greyscale', note:'coarse gamma / crush check', draw(){ greyBars(8); }},
+{ name:'16 step greyscale', note:'black + white clipping, near-black separation', draw(){ greyBars(16); }},
+{ name:'Quadrants 15 / 25 / 50 / 75 %', note:'values are sRGB code value fractions; linear luminance shown below',
+  draw(){
+    const q = [0.15,0.25,0.50,0.75], mx = Math.round(w/2), my = Math.round(h/2);
+    const box = [[0,0,mx,my],[mx,0,w-mx,my],[0,my,mx,h-my],[mx,my,w-mx,h-my]];
+    q.forEach((f,k)=>{
+      const v = Math.round(f*255), [x,y,bw,bh] = box[k];
+      ctx.fillStyle=`rgb(${v},${v},${v})`; ctx.fillRect(x,y,bw,bh);
+      tag(`${(f*100).toFixed(0)}% code   ${v}   ${hex(v)}\nlinear Y ${(srgb2lin(v)*100).toFixed(1)}%`,
+          x+bw/2, y+bh-fs*1.4, ink(v,v,v));
+    });
+  }},
+{ name:'RYGMBC  16 steps', note:'per-channel banding and step evenness', draw(){ colorRows(16); }},
+{ name:'RYGMBC  continuous', note:'one 8-bit value per device pixel column; wide bands = panel dithering', draw(){ colorRows(0); }}
+];
+
+function render(){
+  const vv = window.visualViewport;                     // excludes mobile browser chrome
+  if(vv && vv.scale > 1.01) return;                     // pinch-zoomed: keep canvas as-is so pan works
+  const cw = vv ? vv.width : innerWidth, ch = vv ? vv.height : innerHeight;
+  dpr = devicePixelRatio || 1;
+  w = Math.max(1, Math.round(cw*dpr)); h = Math.max(1, Math.round(ch*dpr));
+  cv.width = w; cv.height = h;
+  cv.style.width  = (w/dpr) + 'px';                     // exact device-pixel mapping, no resample
+  cv.style.height = (h/dpr) + 'px';
+  fs = Math.max(11*dpr, Math.min(17*dpr, w/95));
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,w,h);
+  SLIDES[i].draw();
+  // pinch-zoom (not manipulation) also kills browser double-tap zoom on the allowed slides
+  cv.style.touchAction = SLIDES[i].noZoom ? 'none' : 'pinch-zoom';
+  document.body.classList.toggle('gamma', !!SLIDES[i].ui);
+  const s = SLIDES[i];
+  chip.textContent = `${i+1}/${SLIDES.length}  ${s.name}\n${s.note}\n\u2190 \u2192 keys or edge buttons \u00b7 L labels \u00b7 F fullscreen`;
+}
+
+const go = d => { i = (i + d + SLIDES.length) % SLIDES.length; render(); };
+
+const gs = document.getElementById('gs');
+gs.addEventListener('input', ()=>{ gv = +gs.value; render(); });
+gs.addEventListener('keydown', e=>e.stopPropagation());  // slider arrows must not navigate slides
+gs.addEventListener('pointerdown', e=>e.stopPropagation());
+
+addEventListener('keydown', e=>{
+  const k = e.key;
+  if(k==='ArrowRight'||k===' '||k==='PageDown') go(1);
+  else if(k==='ArrowLeft'||k==='PageUp') go(-1);
+  else if((k==='ArrowUp'||k==='ArrowDown') && SLIDES[i].ui){
+    gv = Math.min(254, Math.max(1, gv + (k==='ArrowUp'?1:-1)));
+    gs.value = gv; render();
+  }
+  else if(k==='Home'){ i=0; render(); }
+  else if(k==='End'){ i=SLIDES.length-1; render(); }
+  else if(k==='l'||k==='L'){ hud=!hud; document.body.classList.toggle('hud-off',!hud); render(); }
+  else if(k==='f'||k==='F'){ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
+  else if(k>='1'&&k<='9'){ i=Math.min(+k-1, SLIDES.length-1); render(); }
+  else return;
+  e.preventDefault();
+}, {passive:false});
+
+document.getElementById('prev').addEventListener('click', ()=>go(-1));
+document.getElementById('next').addEventListener('click', ()=>go(1));
+
+// older iOS Safari ignores touch-action for page pinch; gesturestart is the reliable gate there
+['gesturestart','gesturechange'].forEach(ev=>
+  document.addEventListener(ev, e=>{ if(SLIDES[i].noZoom) e.preventDefault(); }, {passive:false}));
+
+let idle; addEventListener('pointermove', ()=>{
+  document.body.classList.remove('idle');
+  clearTimeout(idle); idle = setTimeout(()=>document.body.classList.add('idle'), 2000);
+});
+
+addEventListener('resize', render);
+window.visualViewport?.addEventListener('resize', render);
+addEventListener('orientationchange', ()=>setTimeout(render,120));
+matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', render);
+render();
+</script>
+</body>
+</html>

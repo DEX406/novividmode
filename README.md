@@ -20,6 +20,7 @@ separation, per-channel banding, and dithering.
 | 6 | Quadrants 15 / 25 / 50 / 75 % | sRGB code-value patches with linear luminance shown |
 | 7 | RYGMBC · 16 steps | Per-channel banding and step evenness |
 | 8 | RYGMBC · continuous | One 8-bit value per device-pixel column; wide bands reveal panel dithering |
+| 9–14 | Full-field solids · R Y G M B C | One solid colour per slide (red, yellow, green, magenta, blue, cyan) — dead/stuck pixels, colour uniformity, panel tint |
 
 ## Controls
 

@@ -174,6 +174,21 @@ const SLIDES = [
 { name:'RYGMBC  continuous', note:'one 8-bit value per device pixel column; wide bands = panel dithering', draw(){ colorRows(0); }}
 ];
 
+// full-field solids, one per primary/secondary, appended after the colour ramps
+const SOLID_NAMES = { R:'Red', Y:'Yellow', G:'Green', M:'Magenta', B:'Blue', C:'Cyan' };
+CHAN.forEach(([name,m])=>{
+  const c = m.map(q=>q*255), col = `rgb(${c[0]},${c[1]},${c[2]})`;
+  const hx = '#' + c.map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+  SLIDES.push({
+    name:`Solid ${SOLID_NAMES[name]}`,
+    note:'full-field colour · dead or stuck pixels, colour uniformity, panel tint',
+    draw(){
+      ctx.fillStyle = col; ctx.fillRect(0,0,w,h);
+      tag(`${SOLID_NAMES[name]}\n${hx}\n${c.join(', ')}`, w/2, h-fs*1.4, ink(c[0],c[1],c[2]));
+    }
+  });
+});
+
 function render(){
   const vv = window.visualViewport;                     // excludes mobile browser chrome
   if(vv && vv.scale > 1.01) return;                     // pinch-zoomed: keep canvas as-is so pan works

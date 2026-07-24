@@ -12,7 +12,8 @@
     color:#8a8a8a;background:rgba(0,0,0,.72);white-space:pre;pointer-events:none;z-index:2}
   body.hud-off #chip{display:none}
   body.idle{cursor:none}
-  .nav{position:fixed;top:50%;transform:translateY(-50%);z-index:3;
+  /* nav sits below centre so the iOS Dynamic Island (mid-edge in landscape) can't cover it */
+  .nav{position:fixed;top:72%;transform:translateY(-50%);z-index:3;
     width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);
     background:rgba(0,0,0,.45);color:#ccc;font-size:20px;line-height:1;
     display:flex;align-items:center;justify-content:center;

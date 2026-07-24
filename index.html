@@ -211,15 +211,22 @@ let smPhase = 0, fMs = 0, fN = 0, rafId = 0, lastTs = 0;
 
 function drawSmear(){
   ctx.fillStyle='#000'; ctx.fillRect(0,0,w,h);
-  const cx = w/2, cy = h/2, R = Math.min(w,h)*0.44, r0 = R*0.58;
+  const cx = w/2, cy = h/2, R = Math.min(w,h)*0.44, r0 = R - R*0.42/4;   // quarter of the former spoke length
+  // ticks are flat-ended trapezoids with RADIAL edges (constant angular width):
+  // a stroked line's constant linear width bulges angularly at the inner radius, so
+  // converging red/green ticks would touch at the bottom while the top still gaps.
+  const half = Math.max(2, R*0.022) / (r0 + R);          // half angular width; linear width at mid radius matches old stroke
   const spokes = (ph, col)=>{
-    ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, R*0.022); ctx.lineCap='round';
+    ctx.fillStyle = col;
     for(let k=0;k<8;k++){
       const a = ph + k*Math.PI/4;
+      const c0 = Math.cos(a-half), s0 = Math.sin(a-half), c1 = Math.cos(a+half), s1 = Math.sin(a+half);
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a)*r0, cy + Math.sin(a)*r0);
-      ctx.lineTo(cx + Math.cos(a)*R,  cy + Math.sin(a)*R);
-      ctx.stroke();
+      ctx.moveTo(cx + c0*r0, cy + s0*r0);
+      ctx.lineTo(cx + c0*R,  cy + s0*R);
+      ctx.lineTo(cx + c1*R,  cy + s1*R);
+      ctx.lineTo(cx + c1*r0, cy + s1*r0);
+      ctx.closePath(); ctx.fill();
     }
   };
   const om = smSpeed*Math.PI/180/1000;                  // rad per ms

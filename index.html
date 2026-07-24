@@ -78,26 +78,29 @@ const CHAN = [
   ['M',[1,0,1]], ['B',[0,0,1]], ['C',[0,1,1]]
 ];
 
-function colorRows(steps){          // steps=0 -> one fill per device pixel column
+// colour ramps: normalised position t (0..1) + channel mask m -> [r,g,b] 0..255
+const RAMP_VALUE     = (t,m) => m.map(q => q*255*t);                          // black -> pure colour
+const RAMP_VAL_WHITE = (t,m) => t<=0.5 ? m.map(q => q*255*(t*2))              // black -> pure colour at 50% ...
+                                       : m.map(q => 255*(q + (1-q)*(t*2-1))); // ... -> white at 100%
+const RAMP_SAT       = (t,m) => m.map(q => 255*(1 - (1-q)*t));                // white (desaturated) -> pure colour
+
+function colorRows(steps, ramp=RAMP_VALUE){   // steps=0 -> one fill per device pixel column
   const rh = h / CHAN.length;
+  const paint = (t, m, x, wd, y0, hgt)=>{                // one cell, colour taken from the ramp
+    const c = ramp(t, m);
+    ctx.fillStyle = `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+    ctx.fillRect(x, y0, wd, hgt);
+  };
   CHAN.forEach(([name,m], r)=>{
     const y0 = Math.round(r*rh), rhp = Math.round((r+1)*rh) - y0;
     if(steps){
       const sw = w / steps;
-      for(let k=0;k<steps;k++){
-        const v = Math.round(k * 255 / (steps-1));
-        ctx.fillStyle = `rgb(${m[0]*v},${m[1]*v},${m[2]*v})`;
-        ctx.fillRect(Math.round(k*sw), y0, Math.ceil(sw)+1, rhp);
-      }
+      for(let k=0;k<steps;k++) paint(k/(steps-1), m, Math.round(k*sw), Math.ceil(sw)+1, y0, rhp);
     } else {
-      for(let x=0;x<w;x++){
-        const v = Math.round(x * 255 / (w-1));
-        ctx.fillStyle = `rgb(${m[0]*v},${m[1]*v},${m[2]*v})`;
-        ctx.fillRect(x, y0, 1, rhp);
-      }
+      for(let x=0;x<w;x++) paint(x/(w-1), m, x, 1, y0, rhp);
     }
-    const c = m.map(q=>q*255);
-    tag(name, fs*1.6, y0 + rhp/2 + fs*0.35, ink(c[0]*0.35, c[1]*0.35, c[2]*0.35));
+    const lc = ramp((fs*1.6)/w, m);                       // ink from the actual colour under the label
+    tag(name, fs*1.6, y0 + rhp/2 + fs*0.35, ink(lc[0], lc[1], lc[2]));
   });
 
   // one shared axis under the bottom row: x is identical for every channel
@@ -105,14 +108,13 @@ function colorRows(steps){          // steps=0 -> one fill per device pixel colu
   if(steps){
     const sw = w/steps, rot = sw < fs*4;
     for(let k=0;k<steps;k++){
-      const v = Math.round(k*255/(steps-1));
-      tag(rot ? `${Math.round(k*100/(steps-1))}%` : `${Math.round(k*100/(steps-1))}%\n${v}`,
-          (k+0.5)*sw, rot ? h - fs*3 : y, ink(last[0]*v,last[1]*v,last[2]*v), rot);
+      const t = k/(steps-1), lc = ramp(t, last);
+      tag(`${Math.round(t*100)}%`, (k+0.5)*sw, rot ? h - fs*3 : y, ink(lc[0],lc[1],lc[2]), rot);
     }
   } else {
     [0,25,50,75,100].forEach(p=>{
-      const v = Math.round(p*2.55), x = (p/100)*(w-1);
-      tag(`${p}%\n${v}`, Math.min(Math.max(x, fs*3), w-fs*3), y, ink(last[0]*v,last[1]*v,last[2]*v));
+      const t = p/100, lc = ramp(t, last), v = Math.round(p*2.55), x = t*(w-1);
+      tag(`${p}%\n${v}`, Math.min(Math.max(x, fs*3), w-fs*3), y, ink(lc[0],lc[1],lc[2]));
     });
   }
 }
@@ -171,7 +173,8 @@ const SLIDES = [
           x+bw/2, y+bh-fs*1.4, ink(v,v,v));
     });
   }},
-{ name:'RYGMBC  16 steps', note:'per-channel banding and step evenness', draw(){ colorRows(16); }},
+{ name:'RYGMBC  black → colour → white', note:'per-channel: 0 → full colour at 50% → white at 100%; banding + highlight rolloff', draw(){ colorRows(16, RAMP_VAL_WHITE); }},
+{ name:'RYGMBC  desaturated → colour', note:'per-channel saturation ramp: white (desaturated) → full colour; tint + near-white separation', draw(){ colorRows(16, RAMP_SAT); }},
 { name:'RYGMBC  continuous', note:'one 8-bit value per device pixel column; wide bands = panel dithering', draw(){ colorRows(0); }}
 ];
 

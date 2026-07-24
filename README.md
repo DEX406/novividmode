@@ -18,9 +18,10 @@ separation, per-channel banding, and dithering.
 | 4 | 8-step greyscale | Coarse gamma / crush check |
 | 5 | 16-step greyscale | Black + white clipping, near-black separation |
 | 6 | Quadrants 15 / 25 / 50 / 75 % | sRGB code-value patches with linear luminance shown |
-| 7 | RYGMBC · 16 steps | Per-channel banding and step evenness |
-| 8 | RYGMBC · continuous | One 8-bit value per device-pixel column; wide bands reveal panel dithering |
-| 9–14 | Full-field solids · R Y G M B C | One solid colour per slide (red, yellow, green, magenta, blue, cyan) — dead/stuck pixels, colour uniformity, panel tint |
+| 7 | RYGMBC · black → colour → white (16 steps) | Per-channel value + highlight ramp: black up to the pure primary at 50%, then desaturating to white at 100% — banding and highlight rolloff |
+| 8 | RYGMBC · desaturated → colour (16 steps) | Per-channel saturation ramp: fully desaturated (white) to the pure colour — tint reproduction and near-white separation |
+| 9 | RYGMBC · continuous | One 8-bit value per device-pixel column, black → colour; wide bands reveal panel dithering |
+| 10–15 | Full-field solids · R Y G M B C | One solid colour per slide (red, yellow, green, magenta, blue, cyan) — dead/stuck pixels, colour uniformity, panel tint |
 
 ## Controls
 
